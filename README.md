@@ -25,3 +25,12 @@ Open `index.html` in a modern browser, or enable GitHub Pages for the repository
 4. Tamil response generation and optional text-to-speech.
 5. Emergency escalation and professional referral.
 6. No autonomous diagnosis or medication dosing.
+
+ 
+## OpenRouter backend setup
+- Backend source: `backend/`; deploy with the included `render.yaml` Blueprint.
+- Set `OPENROUTER_API_KEY` as a secret in Render. Never place it in frontend files or GitHub.
+- Optional: change `OPENROUTER_MODEL` in Render to a model available on your OpenRouter account.
+- After deployment, copy the Render service URL into `window.AALAMARA_API_BASE` in `assets/js/config.js` and commit the change.
+- Current API starter supports Tamil text chat and single-image analysis. Audio/video analysis, book ingestion, trusted-source retrieval, authentication, persistent chat history, and production-grade privacy controls are not implemented yet.
+- AI output is educational only and must not be treated as diagnosis or prescription.
