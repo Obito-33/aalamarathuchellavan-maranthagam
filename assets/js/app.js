@@ -67,10 +67,14 @@ $('#analyzeBtn').addEventListener('click',()=>{
  showModal('Your enquiry is ready — AI backend needed','This is currently a front-end experience. Live analysis requires a secure backend, a multimodal AI model, vetted knowledge retrieval and safety checks. '+files.length+' file(s) are selected locally only; nothing has been uploaded or transmitted.');
 });
 function addBubble(text,kind='user'){const b=document.createElement('div');b.className='bubble '+kind;b.textContent=text;$('#chatArea').append(b);$('#chatArea').scrollTop=$('#chatArea').scrollHeight}
-$('#chatForm').addEventListener('submit',e=>{
+$('#chatForm').addEventListener('submit',async e=>{
  e.preventDefault();const q=$('#chatInput').value.trim();if(!q)return;
- addBubble(q,'user');$('#chatInput').value='';
- addBubble('இந்தக் கேள்விக்கு நம்பகமான பதில் வழங்க AI service மற்றும் சரிபார்க்கப்பட்ட knowledge sources இணைக்கப்பட வேண்டும். அவை இணைக்கப்பட்ட பிறகு தமிழில் விளக்கம், ஆதாரங்கள் மற்றும் தேவையான பாதுகாப்பு எச்சரிக்கைகள் வழங்கப்படும். இப்போது இது interface preview மட்டுமே.','');
+ addBubble(q,'user');$('#chatInput').value='';const base=window.AALAMARA_API_BASE||'';
+ if(!base){addBubble('AI backend உருவாக்கப்பட்டுள்ளது. Render-ல் deploy செய்து API URL இணைத்த பிறகுதான் live Tamil AI பதில் கிடைக்கும்.','');return}
+ const wait=document.createElement('div');wait.className='bubble';wait.textContent='பதில் தயாராகிறது…';$('#chatArea').append(wait);
+ try{const r=await fetch(base.replace(/\/$/,'')+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:q})});const d=await r.json();if(!r.ok)throw new Error(d.error||'AI request failed');wait.textContent=d.answer||'பதில் கிடைக்கவில்லை.'}
+ catch(err){wait.textContent='இப்போது AI பதில் கிடைக்கவில்லை. '+err.message}
+ $('#chatArea').scrollTop=$('#chatArea').scrollHeight;
 });
 $$('[data-prompt]').forEach(b=>b.addEventListener('click',()=>{$('#chatInput').value=b.dataset.prompt;$('#chatInput').focus()}));
 $('#langBtn').addEventListener('click',()=>toast('AI responses are planned in natural Tamil; interface language is English.'));
