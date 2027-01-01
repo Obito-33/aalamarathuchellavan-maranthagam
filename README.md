@@ -5,7 +5,9 @@ A future-inspired, responsive HTML/CSS/JavaScript front-end for a global living-
 ## Current status
 - Responsive futuristic interface with animated visual identity and interactive domain selection.
 - Separate contexts for human, animal, plant and microorganism enquiries.
-- Photo, video and audio file selection, drag-and-drop, previews and removal (client-side only).
+- Photo, video and audio file selection, drag-and-drop, previews and removal (client-side only; max 8 files and 40 MB total).
+- Reduced external render-blocking requests and lighter mobile rendering; reduced-motion support and keyboard focus visibility.
+- Preview object URLs are released when files are removed or the page is left.
 - Tamil browser speech recognition where supported.
 - Tamil-first assistant interface and safety messaging.
 - Front-end placeholder until a secure AI backend is connected.
