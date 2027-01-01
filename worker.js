@@ -36,7 +36,7 @@ export default {
     if(!images.length&&!audio) return response({error:"ஆய்வுக்கு படம், வீடியோ அல்லது MP3/WAV audio சேர்க்கவும்."},400,origin);
     content=parts;
    }
-   const model=env.OPENROUTER_MODEL||"google/gemini-2.5-flash";
+   const model=env.OPENROUTER_MODEL||"google/gemini-3.7-flash";
    const upstream=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",headers:{"Authorization":"Bearer "+env.OPENROUTER_API_KEY,"Content-Type":"application/json","HTTP-Referer":"https://obito-33.github.io/aalamarathuchellavan-maranthagam/","X-Title":"Aalamara Selvan Marunthagam"},body:JSON.stringify({model,messages:[{role:"system",content:SAFETY},{role:"user",content}],temperature:0.2,max_tokens:1100})});
    const data=await upstream.json().catch(()=>({}));
    if(!upstream.ok) return response({error:data?.error?.message||"AI media service request failed."},502,origin);
