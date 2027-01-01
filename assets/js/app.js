@@ -1,22 +1,78 @@
 (()=>{'use strict';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
-let domain='human',files=[],recognition=null,isRecording=false;
+let domain='human',files=[],previewUrls=[],recognition=null,isRecording=false;
+const MAX_FILE=25*1024*1024,MAX_TOTAL=40*1024*1024,MAX_FILES=8;
 const labels={human:'Human health · General information',animal:'Animal wellbeing · Veterinary context',plant:'Plants & agriculture · Botanical context',micro:'Microorganisms · Microbiology context'};
-function toast(msg){const el=$('#toast');el.textContent=msg;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2600)}
-function showModal(title,msg){$('#modalTitle').textContent=title;$('#modalText').textContent=msg;$('#modal').classList.add('open')}
-$('#modalClose').onclick=()=>$('#modal').classList.remove('open');
-$('#menuBtn').onclick=()=>$('#nav').classList.toggle('open');
-$$('.nav a').forEach(a=>a.addEventListener('click',()=>$('#nav').classList.remove('open')));
+function toast(msg){const el=$('#toast');el.textContent=msg;el.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.classList.remove('show'),2600)}
+function showModal(title,msg){$('#modalTitle').textContent=title;$('#modalText').textContent=msg;$('#modal').classList.add('open');$('#modalClose').focus()}
+function closeModal(){$('#modal').classList.remove('open')}
+$('#modalClose').addEventListener('click',closeModal);
+$('#modal').addEventListener('click',e=>{if(e.target===$('#modal'))closeModal()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeModal();$('#nav').classList.remove('open')}});
+$('#menuBtn').addEventListener('click',()=>{const open=$('#nav').classList.toggle('open');$('#menuBtn').setAttribute('aria-expanded',String(open))});
+$$('.nav a').forEach(a=>a.addEventListener('click',()=>{$('#nav').classList.remove('open');$('#menuBtn').setAttribute('aria-expanded','false')}));
 $$('.life-card').forEach(card=>card.addEventListener('click',()=>{domain=card.dataset.domain;$$('.life-card').forEach(c=>c.classList.toggle('active',c===card));$('#domainSubtitle').textContent=labels[domain];toast('Care context changed: '+domain)}));
-const input=$('#mediaInput');
-function addFiles(list){for(const f of list){if(!/^(image|video|audio)\//.test(f.type)){toast('Unsupported file type');continue}if(f.size>25*1024*1024){toast(f.name+' is over 25 MB');continue}if(files.some(x=>x.name===f.name&&x.size===f.size))continue;files.push(f)}renderFiles()}
-function renderFiles(){$('#fileList').innerHTML='';$('#preview').innerHTML='';files.forEach((f,i)=>{const chip=document.createElement('span');chip.className='file-chip';chip.append(document.createTextNode((f.type.startsWith('image/')?'▧ ':f.type.startsWith('video/')?'▶ ':'♫ ')+f.name));const rm=document.createElement('button');rm.type='button';rm.textContent='×';rm.setAttribute('aria-label','Remove '+f.name);rm.onclick=()=>{files.splice(i,1);renderFiles()};chip.append(rm);$('#fileList').append(chip);if(f.type.startsWith('image/')||f.type.startsWith('video/')){const url=URL.createObjectURL(f);let el;if(f.type.startsWith('image/')){el=document.createElement('img');el.alt=f.name;el.src=url}else{el=document.createElement('video');el.src=url;el.controls=true}$('#preview').append(el)}})}
-$('#imagePick').onclick=()=>{input.accept='image/*';input.click()};$('#videoPick').onclick=()=>{input.accept='video/*';input.click()};$('#audioPick').onclick=()=>{input.accept='audio/*';input.click()};input.onchange=e=>{addFiles(e.target.files);input.value=''};
-const dz=$('#dropzone');['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('drag')}));['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove('drag')}));dz.addEventListener('drop',e=>addFiles(e.dataTransfer.files));
-$('#recordBtn').onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){toast('Speech recognition is not supported in this browser');return}if(isRecording){recognition.stop();return}recognition=new SR();recognition.lang='ta-IN';recognition.interimResults=false;recognition.onstart=()=>{isRecording=true;$('#recordBtn').classList.add('recording');$('#voiceStatus').textContent='Listening in Tamil… tap the mic to stop.'};recognition.onresult=e=>{const text=e.results[0][0].transcript;$('#description').value=($('#description').value+' '+text).trim();$('#voiceStatus').textContent='Voice note added to your description.'};recognition.onerror=()=>toast('Could not capture speech. Try again.');recognition.onend=()=>{isRecording=false;$('#recordBtn').classList.remove('recording');if($('#voiceStatus').textContent.includes('Listening'))$('#voiceStatus').textContent='Voice capture ended.'};recognition.start()};
-$('#analyzeBtn').onclick=()=>{const subject=$('#subject').value.trim(),desc=$('#description').value.trim();if(!subject&&!desc&&!files.length){toast('Add a subject, observation or media first');return}showModal('Your enquiry is ready — AI backend needed','This website currently runs as a front-end experience. To analyse '+(subject||'your observation')+' and safely process '+files.length+' attached file(s), connect a secure backend at /api/analyze with a multimodal AI model, vetted knowledge retrieval and safety checks. No files have been uploaded or transmitted.');};
+const input=$('#mediaInput'),dz=$('#dropzone');
+function clearPreviews(){previewUrls.forEach(url=>URL.revokeObjectURL(url));previewUrls=[]}
+function addFiles(list){
+ let added=0;
+ for(const f of [...list]){
+  if(!/^(image|video|audio)\//.test(f.type)){toast('Unsupported file type: '+f.name);continue}
+  if(f.size>MAX_FILE){toast(f.name+' is over 25 MB');continue}
+  if(files.length>=MAX_FILES){toast('Maximum 8 files per enquiry');break}
+  if(files.some(x=>x.name===f.name&&x.size===f.size&&x.lastModified===f.lastModified))continue;
+  const total=files.reduce((n,x)=>n+x.size,0);
+  if(total+f.size>MAX_TOTAL){toast('Total attachment limit is 40 MB');break}
+  files.push(f);added++;
+ }
+ if(added)renderFiles();
+}
+function renderFiles(){
+ clearPreviews();$('#fileList').replaceChildren();$('#preview').replaceChildren();
+ files.forEach((f,i)=>{
+  const chip=document.createElement('span');chip.className='file-chip';
+  chip.append(document.createTextNode((f.type.startsWith('image/')?'▧ ':f.type.startsWith('video/')?'▶ ':'♫ ')+f.name));
+  const rm=document.createElement('button');rm.type='button';rm.textContent='×';rm.setAttribute('aria-label','Remove '+f.name);
+  rm.addEventListener('click',()=>{files.splice(i,1);renderFiles()});chip.append(rm);$('#fileList').append(chip);
+  if(f.type.startsWith('image/')||f.type.startsWith('video/')){
+   const url=URL.createObjectURL(f);previewUrls.push(url);let el;
+   if(f.type.startsWith('image/')){el=document.createElement('img');el.alt=f.name;el.loading='lazy';el.decoding='async';el.src=url}
+   else{el=document.createElement('video');el.src=url;el.controls=true;el.preload='metadata';el.playsInline=true}
+   $('#preview').append(el);
+  }
+ });
+}
+function pick(accept){input.accept=accept;input.click()}
+$('#imagePick').addEventListener('click',()=>pick('image/*'));
+$('#videoPick').addEventListener('click',()=>pick('video/*'));
+$('#audioPick').addEventListener('click',()=>pick('audio/*'));
+input.addEventListener('change',e=>{addFiles(e.target.files);input.value=''});
+['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('drag')}));
+['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove('drag')}));
+dz.addEventListener('drop',e=>addFiles(e.dataTransfer.files));
+$('#recordBtn').addEventListener('click',()=>{
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){toast('Speech recognition is not supported in this browser');return}
+ if(isRecording){recognition.stop();return}
+ recognition=new SR();recognition.lang='ta-IN';recognition.interimResults=false;recognition.maxAlternatives=1;
+ recognition.onstart=()=>{isRecording=true;$('#recordBtn').classList.add('recording');$('#voiceStatus').textContent='Listening in Tamil… tap the mic to stop.'};
+ recognition.onresult=e=>{$('#description').value=($('#description').value+' '+e.results[0][0].transcript).trim();$('#voiceStatus').textContent='Voice note added to your description.'};
+ recognition.onerror=()=>toast('Could not capture speech. Try again.');
+ recognition.onend=()=>{isRecording=false;$('#recordBtn').classList.remove('recording');if($('#voiceStatus').textContent.includes('Listening'))$('#voiceStatus').textContent='Voice capture ended.'};
+ try{recognition.start()}catch{toast('Microphone is busy. Try again.')}
+});
+$('#analyzeBtn').addEventListener('click',()=>{
+ const subject=$('#subject').value.trim(),desc=$('#description').value.trim();
+ if(!subject&&!desc&&!files.length){toast('Add a subject, observation or media first');return}
+ showModal('Your enquiry is ready — AI backend needed','This is currently a front-end experience. Live analysis requires a secure backend, a multimodal AI model, vetted knowledge retrieval and safety checks. '+files.length+' file(s) are selected locally only; nothing has been uploaded or transmitted.');
+});
 function addBubble(text,kind='user'){const b=document.createElement('div');b.className='bubble '+kind;b.textContent=text;$('#chatArea').append(b);$('#chatArea').scrollTop=$('#chatArea').scrollHeight}
-$('#chatForm').onsubmit=e=>{e.preventDefault();const q=$('#chatInput').value.trim();if(!q)return;addBubble(q,'user');$('#chatInput').value='';addBubble('இந்தக் கேள்விக்கு நம்பகமான பதில் வழங்க AI service மற்றும் சரிபார்க்கப்பட்ட knowledge sources இணைக்கப்பட வேண்டும். அவை இணைக்கப்பட்ட பிறகு தமிழில் விளக்கம், ஆதாரங்கள் மற்றும் தேவையான பாதுகாப்பு எச்சரிக்கைகள் வழங்கப்படும். இப்போது இது interface preview மட்டுமே.','');};
-$$('[data-prompt]').forEach(b=>b.onclick=()=>{$('#chatInput').value=b.dataset.prompt;$('#chatInput').focus()});
-$('#langBtn').onclick=()=>toast('AI responses are planned in natural Tamil; interface language is English.');
+$('#chatForm').addEventListener('submit',e=>{
+ e.preventDefault();const q=$('#chatInput').value.trim();if(!q)return;
+ addBubble(q,'user');$('#chatInput').value='';
+ addBubble('இந்தக் கேள்விக்கு நம்பகமான பதில் வழங்க AI service மற்றும் சரிபார்க்கப்பட்ட knowledge sources இணைக்கப்பட வேண்டும். அவை இணைக்கப்பட்ட பிறகு தமிழில் விளக்கம், ஆதாரங்கள் மற்றும் தேவையான பாதுகாப்பு எச்சரிக்கைகள் வழங்கப்படும். இப்போது இது interface preview மட்டுமே.','');
+});
+$$('[data-prompt]').forEach(b=>b.addEventListener('click',()=>{$('#chatInput').value=b.dataset.prompt;$('#chatInput').focus()}));
+$('#langBtn').addEventListener('click',()=>toast('AI responses are planned in natural Tamil; interface language is English.'));
+window.addEventListener('pagehide',clearPreviews);
 })();
