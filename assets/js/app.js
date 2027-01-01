@@ -61,10 +61,41 @@ $('#recordBtn').addEventListener('click',()=>{
  recognition.onend=()=>{isRecording=false;$('#recordBtn').classList.remove('recording');if($('#voiceStatus').textContent.includes('Listening'))$('#voiceStatus').textContent='Voice capture ended.'};
  try{recognition.start()}catch{toast('Microphone is busy. Try again.')}
 });
-$('#analyzeBtn').addEventListener('click',()=>{
+async function fileDataURL(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('File could not be read'));reader.readAsDataURL(file)})}
+async function imageForAI(file){
+ const url=URL.createObjectURL(file);
+ try{return await new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>{const scale=Math.min(1,1280/Math.max(img.naturalWidth,img.naturalHeight));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);resolve(canvas.toDataURL('image/jpeg',0.78))};img.onerror=()=>reject(new Error('Image could not be processed'));img.src=url})}finally{URL.revokeObjectURL(url)}
+}
+async function videoFrames(file){
+ const url=URL.createObjectURL(file);
+ try{return await new Promise((resolve,reject)=>{const video=document.createElement('video');video.preload='metadata';video.muted=true;video.playsInline=true;video.src=url;video.onerror=()=>reject(new Error('Video could not be opened'));video.onloadedmetadata=async()=>{try{const duration=video.duration;if(!Number.isFinite(duration)||duration<=0)throw new Error('Invalid video duration');const times=[Math.min(0.5,duration/4),duration/2,Math.max(0,duration-0.5)];const frames=[];for(const t of [...new Set(times)]){video.currentTime=t;await new Promise((res,rej)=>{video.onseeked=()=>res();video.onerror=()=>rej(new Error('Could not read video frame'))});const canvas=document.createElement('canvas');const scale=Math.min(1,960/Math.max(video.videoWidth,video.videoHeight));canvas.width=Math.max(1,Math.round(video.videoWidth*scale));canvas.height=Math.max(1,Math.round(video.videoHeight*scale));canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);frames.push(canvas.toDataURL('image/jpeg',0.7))}resolve(frames)}catch(err){reject(err)}}})}finally{URL.revokeObjectURL(url)}
+}
+$('#analyzeBtn').addEventListener('click',async()=>{
  const subject=$('#subject').value.trim(),desc=$('#description').value.trim();
  if(!subject&&!desc&&!files.length){toast('Add a subject, observation or media first');return}
- showModal('Your enquiry is ready — AI backend needed','This is currently a front-end experience. Live analysis requires a secure backend, a multimodal AI model, vetted knowledge retrieval and safety checks. '+files.length+' file(s) are selected locally only; nothing has been uploaded or transmitted.');
+ const button=$('#analyzeBtn');button.disabled=true;button.textContent='Analysing…';
+ const wait=document.createElement('div');wait.className='bubble';wait.textContent='உங்கள் தகவல்களையும் media-வையும் ஆய்வு செய்கிறேன்…';$('#chatArea').append(wait);
+ try{
+  const images=[];let audio=null;
+  for(const file of files){
+   if(file.type.startsWith('image/'))images.push(await imageForAI(file));
+   else if(file.type.startsWith('video/'))images.push(...await videoFrames(file));
+   else if(file.type.startsWith('audio/')){
+    const isMp3=file.type==='audio/mpeg'||/\.mp3$/i.test(file.name),isWav=file.type==='audio/wav'||file.type==='audio/x-wav'||/\.wav$/i.test(file.name);
+    if(!isMp3&&!isWav)throw new Error('Audio file must be MP3 or WAV. Use the mic for live Tamil voice input.');
+    if(file.size>6*1024*1024)throw new Error('Audio file must be under 6 MB.');
+    const dataUrl=await fileDataURL(file);audio={format:isMp3?'mp3':'wav',data:dataUrl.split(',')[1]};
+   }
+  }
+  if(images.length>4)images.length=4;
+  const base=window.AALAMARA_API_BASE||'https://aalamara-selvan-ai.naanoruwaste.workers.dev';
+  const message=['Domain: '+domain,'Subject: '+(subject||'Not specified'),'Age/stage: '+($('#age').value.trim()||'Not specified'),'Location: '+($('#location').value.trim()||'Not specified'),'Observations: '+(desc||'Please describe only what can be observed in the attached media.'),'Analyse visible evidence carefully. State uncertainty. Give safe next steps and emergency warning signs. Do not diagnose or prescribe.'].join('\n');
+  const r=await fetch(base.replace(/\/$/,'')+'/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message,images,audio})});
+  const data=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(data.error||'Media analysis request failed');
+  wait.textContent=data.answer||'பதில் கிடைக்கவில்லை.';
+ }catch(err){wait.textContent='Media analysis இப்போது முடியவில்லை: '+err.message}
+ finally{button.disabled=false;button.textContent='Prepare care assessment ↗';$('#chatArea').scrollTop=$('#chatArea').scrollHeight}
 });
 function addBubble(text,kind='user'){const b=document.createElement('div');b.className='bubble '+kind;b.textContent=text;$('#chatArea').append(b);$('#chatArea').scrollTop=$('#chatArea').scrollHeight}
 $('#chatForm').addEventListener('submit',async e=>{
