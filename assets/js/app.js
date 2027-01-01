@@ -70,7 +70,7 @@ function addBubble(text,kind='user'){const b=document.createElement('div');b.cla
 $('#chatForm').addEventListener('submit',async e=>{
  e.preventDefault();const q=$('#chatInput').value.trim();if(!q)return;
  addBubble(q,'user');$('#chatInput').value='';const base=window.AALAMARA_API_BASE||'https://aalamara-selvan-ai.naanoruwaste.workers.dev';
- if(!base){addBubble('AI backend உருவாக்கப்பட்டுள்ளது. Render-ல் deploy செய்து API URL இணைத்த பிறகுதான் live Tamil AI பதில் கிடைக்கும்.','');return}
+
  const wait=document.createElement('div');wait.className='bubble';wait.textContent='பதில் தயாராகிறது…';$('#chatArea').append(wait);
  try{const r=await fetch(base.replace(/\/$/,'')+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:q})});const d=await r.json();if(!r.ok)throw new Error(d.error||'AI request failed');wait.textContent=d.answer||'பதில் கிடைக்கவில்லை.'}
  catch(err){wait.textContent='இப்போது AI பதில் கிடைக்கவில்லை. '+err.message}
